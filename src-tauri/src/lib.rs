@@ -237,6 +237,11 @@ pub fn run() {
             commands::get_opencode_proxy_env,
             commands::set_opencode_proxy_env,
             commands::clear_opencode_proxy_env,
+            commands::set_autostart,
+            commands::list_running_apps,
+            commands::pick_application,
+            commands::export_config_backup,
+            commands::import_config_backup,
         ]);
 
     builder

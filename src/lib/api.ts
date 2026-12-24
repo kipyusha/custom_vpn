@@ -29,6 +29,11 @@ export interface ConnectionInfo {
   start: string;
 }
 
+export interface RunningApp {
+  name: string;
+  path: string;
+}
+
 export interface ProfileSummary {
   kind: "vless" | "json";
   name: string;
@@ -81,6 +86,7 @@ export interface AppState {
   connectedSince?: number | null;
   binaryAvailable: boolean;
   admin: boolean;
+  autostart: boolean;
 }
 
 export const api = {
@@ -165,6 +171,13 @@ export const api = {
   getOpencodeProxyEnv: (): Promise<boolean> => invoke("get_opencode_proxy_env"),
   setOpencodeProxyEnv: (): Promise<void> => invoke("set_opencode_proxy_env"),
   clearOpencodeProxyEnv: (): Promise<void> => invoke("clear_opencode_proxy_env"),
+  setAutostart: (enabled: boolean): Promise<void> =>
+    invoke("set_autostart", { enabled }),
+  listRunningApps: (): Promise<RunningApp[]> => invoke("list_running_apps"),
+  pickApplication: (): Promise<string | null> => invoke("pick_application"),
+  exportConfigBackup: (): Promise<string> => invoke("export_config_backup"),
+  importConfigBackup: (raw: string): Promise<void> =>
+    invoke("import_config_backup", { raw }),
 };
 
 export function formatBytes(bytes: number): string {

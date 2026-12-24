@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ProfileSummary } from "../lib/api";
+import { BlurIp } from "./BlurIp";
 import { Icon } from "./icons";
 import { Modal } from "./Modal";
 
@@ -50,7 +51,11 @@ export function ProfileModal({
             </span>
             <div>
               <strong>{profile.name}</strong>
-              <span>{profile.server || "по конфигу"}</span>
+              {profile.server ? (
+                <BlurIp value={profile.server} />
+              ) : (
+                <span>по конфигу</span>
+              )}
             </div>
             <span className="tag on">{profile.kind === "vless" ? "VLESS" : "JSON"}</span>
           </div>

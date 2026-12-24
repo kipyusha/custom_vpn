@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { formatBytes, type AppState } from "../lib/api";
 import type { Point } from "./SpeedGraph";
 import { SpeedGraph } from "./SpeedGraph";
+import { BlurIp } from "./BlurIp";
 import { Icon, type IconName } from "./icons";
 
 const RANGES = [
@@ -23,34 +24,6 @@ function downsample(points: Point[], max: number) {
     });
   }
   return out;
-}
-
-function InfoCard({
-  icon,
-  label,
-  value,
-  sub,
-  onClick,
-}: {
-  icon: IconName;
-  label: string;
-  value: string;
-  sub?: string | null;
-  onClick?: () => void;
-}) {
-  return (
-    <button className="info-card" onClick={onClick} disabled={!onClick}>
-      <span className="info-icon">
-        <Icon name={icon} size={19} />
-      </span>
-      <span className="info-text">
-        <span className="info-label">{label}</span>
-        <span className="info-value">{value}</span>
-        {sub && <span className="info-sub">{sub}</span>}
-      </span>
-      {onClick && <Icon name="chevronRight" size={15} className="info-chevron" />}
-    </button>
-  );
 }
 
 export function HomePage({
@@ -88,15 +61,6 @@ export function HomePage({
 
   const server = state.status.server || profile?.server || "—";
   const profileName = state.status.profileName || profile?.name || "Профиль не настроен";
-  const isJson = profile?.kind === "json";
-  const network = (profile?.network || "tcp").toUpperCase();
-  const security = profile?.security
-    ? profile.security === "reality"
-      ? "reality"
-      : profile.security.toUpperCase()
-    : isJson
-      ? "по конфигу"
-      : "—";
   const rangeLabel = RANGES.find((r) => r.seconds === range)?.label ?? "1 мин";
 
   const metrics = [
@@ -162,7 +126,7 @@ export function HomePage({
                 <Icon name="globe" size={15} />
                 <span className="hero-server-name">{profileName}</span>
                 <span className="hero-server-sep">·</span>
-                <span className="hero-server-addr">{server}</span>
+                <BlurIp value={server} className="hero-server-addr" />
                 <button className="link-btn" onClick={onEditProfile}>
                   Изменить
                 </button>
@@ -248,37 +212,6 @@ export function HomePage({
         </div>
         <SpeedGraph points={chartPoints} rangeLabel={rangeLabel} />
       </section>
-
-      <div className="info-grid">
-        <InfoCard
-          icon="server"
-          label="Сервер"
-          value={profile?.name || "Не настроен"}
-          sub={profile?.server}
-          onClick={onEditProfile}
-        />
-        <InfoCard
-          icon="shield"
-          label="Протокол"
-          value={isJson ? "JSON" : profile ? "VLESS" : "—"}
-          sub={isJson ? "по конфигу" : profile ? network : undefined}
-          onClick={onEditProfile}
-        />
-        <InfoCard
-          icon="lock"
-          label="Шифрование"
-          value={security}
-          sub={profile?.security === "reality" ? "REALITY" : undefined}
-          onClick={onEditProfile}
-        />
-        <InfoCard
-          icon="route"
-          label="Транспорт"
-          value={isJson ? "по конфигу" : profile ? network : "—"}
-          sub={isJson ? undefined : "TCP / TLS"}
-          onClick={onEditProfile}
-        />
-      </div>
 
       <button className="btn ghost mobile-rules-link" onClick={onOpenRules}>
         <Icon name="shield" size={17} />

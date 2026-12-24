@@ -1,3 +1,4 @@
+import { BlurIp } from "./BlurIp";
 import { Icon } from "./icons";
 
 export function StatusBar({
@@ -26,7 +27,7 @@ export function StatusBar({
       {server && (
         <>
           <span className="status-bar-divider" />
-          <span className="status-bar-item muted">{server}</span>
+          <BlurIp value={server} className="status-bar-item muted" />
         </>
       )}
       <span className="status-bar-divider" />

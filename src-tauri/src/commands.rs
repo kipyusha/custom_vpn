@@ -20,7 +20,36 @@ pub fn app_state(core: State<'_, Arc<Core>>) -> serde_json::Value {
         "connectedSince": core.connected_since_ms(),
         "binaryAvailable": core.is_binary_available(),
         "admin": Core::is_admin(),
+        "autostart": crate::winutil::autostart_enabled(),
     })
+}
+
+#[tauri::command]
+pub fn set_autostart(enabled: bool) -> Result<(), String> {
+    crate::winutil::set_autostart(enabled)
+}
+
+#[tauri::command]
+pub fn list_running_apps() -> Vec<crate::winutil::RunningApp> {
+    crate::winutil::list_running_apps()
+}
+
+#[tauri::command]
+pub fn pick_application() -> Result<Option<String>, String> {
+    crate::winutil::pick_application()
+}
+
+#[tauri::command]
+pub fn export_config_backup(core: State<'_, Arc<Core>>) -> Result<String, String> {
+    core.export_backup()
+}
+
+#[tauri::command]
+pub fn import_config_backup(
+    core: State<'_, Arc<Core>>,
+    raw: String,
+) -> Result<(), String> {
+    core.import_backup(&raw)
 }
 
 #[tauri::command]

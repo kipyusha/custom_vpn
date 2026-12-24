@@ -27,6 +27,7 @@ struct Workers {
 pub struct Core {
     store: Store,
     singbox: SingBox,
+    data_dir: std::path::PathBuf,
     log_path: std::path::PathBuf,
     status: Mutex<StatusInfo>,
     ping: Mutex<PingInfo>,
@@ -60,6 +61,7 @@ impl Core {
         let core = Self {
             store,
             singbox,
+            data_dir,
             log_path,
             status: Mutex::new(StatusInfo::default()),
             ping: Mutex::new(PingInfo::default()),
@@ -148,6 +150,7 @@ impl Core {
                 "server": format!("{}:{}", p.host, p.port),
                 "security": p.security,
                 "network": p.network,
+                "raw": crate::vless::to_link(p),
             })),
             Some(Profile::Json(raw)) => Some(json!({
                 "kind": "json",
@@ -156,6 +159,39 @@ impl Core {
             })),
             None => None,
         }
+    }
+
+    // ---------- резервная копия ----------
+
+    /// Сохраняет весь конфиг (подключение, правила, сайты) в JSON-файл
+    /// в папке «Загрузки» и возвращает путь к нему.
+    pub fn export_backup(&self) -> Result<String, String> {
+        let cfg = self.store.load();
+        let raw = serde_json::to_string_pretty(&cfg)
+            .map_err(|e| format!("Ошибка сериализации: {e}"))?;
+        let dir = std::env::var_os("USERPROFILE")
+            .map(std::path::PathBuf::from)
+            .map(|p| p.join("Downloads"))
+            .filter(|p| p.is_dir())
+            .unwrap_or_else(|| self.data_dir.clone());
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| format!("Не удалось создать папку: {e}"))?;
+        let path = dir.join(format!("CustomVPN-backup-{}.json", timestamp_slug()));
+        std::fs::write(&path, raw)
+            .map_err(|e| format!("Не удалось сохранить профиль: {e}"))?;
+        Ok(path.to_string_lossy().into_owned())
+    }
+
+    /// Восстанавливает конфиг из JSON-файла резервной копии.
+    pub fn import_backup(&self, raw: &str) -> Result<(), String> {
+        let cfg: AppConfig = serde_json::from_str(raw)
+            .map_err(|e| format!("Некорректный файл профиля: {e}"))?;
+        self.store.save(&cfg)?;
+        *self.server.lock().unwrap() = profile_server(&cfg);
+        if self.status.lock().unwrap().connected {
+            self.apply_rules_now()?;
+        }
+        Ok(())
     }
 
     // ---------- правила ----------
@@ -756,6 +792,35 @@ impl Core {
         let st = self.status.lock().unwrap().clone();
         let _ = app.emit("status", &st);
     }
+}
+
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+fn timestamp_slug() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let days = secs / 86_400;
+    let rem = secs.rem_euclid(86_400);
+    let (y, m, d) = civil_from_days(days);
+    format!(
+        "{y:04}-{m:02}-{d:02}_{:02}{:02}{:02}",
+        rem / 3600,
+        (rem % 3600) / 60,
+        rem % 60
+    )
 }
 
 fn profile_server(cfg: &AppConfig) -> Option<(String, u16)> {

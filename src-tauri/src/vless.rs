@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use percent_encoding::percent_decode_str;
+use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -134,6 +134,75 @@ pub fn parse_vless(input: &str) -> Result<VlessProfile, String> {
     })
 }
 
+const URI_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
+
+fn pct_encode(s: &str) -> String {
+    utf8_percent_encode(s, URI_COMPONENT).to_string()
+}
+
+/// Собирает ссылку vless:// обратно из разобранного профиля (для показа
+/// и копирования в настройках).
+pub fn to_link(p: &VlessProfile) -> String {
+    let host = if p.host.contains(':') && !p.host.starts_with('[') {
+        format!("[{}]", p.host)
+    } else {
+        p.host.clone()
+    };
+    let mut params: Vec<(String, String)> = vec![("encryption".into(), "none".into())];
+    if let Some(flow) = &p.flow {
+        params.push(("flow".into(), flow.clone()));
+    }
+    params.push(("security".into(), p.security.clone()));
+    if let Some(sni) = &p.sni {
+        params.push(("sni".into(), sni.clone()));
+    }
+    if let Some(fp) = &p.fp {
+        params.push(("fp".into(), fp.clone()));
+    }
+    if let Some(pbk) = &p.pbk {
+        params.push(("pbk".into(), pbk.clone()));
+    }
+    if let Some(sid) = &p.sid {
+        params.push(("sid".into(), sid.clone()));
+    }
+    if let Some(spx) = &p.spx {
+        params.push(("spx".into(), spx.clone()));
+    }
+    if p.allow_insecure {
+        params.push(("allowInsecure".into(), "1".into()));
+    }
+    params.push(("type".into(), p.network.clone()));
+    if let Some(host) = &p.ws_host {
+        params.push(("host".into(), host.clone()));
+    }
+    if let Some(path) = &p.ws_path {
+        params.push(("path".into(), path.clone()));
+    }
+    if let Some(service) = &p.grpc_service {
+        params.push(("serviceName".into(), service.clone()));
+    }
+    let query = params
+        .iter()
+        .map(|(k, v)| format!("{k}={}", pct_encode(v)))
+        .collect::<Vec<_>>()
+        .join("&");
+    let mut link = format!(
+        "vless://{}@{}:{}?{query}",
+        pct_encode(&p.uuid),
+        host,
+        p.port
+    );
+    if !p.name.is_empty() {
+        link.push('#');
+        link.push_str(&pct_encode(&p.name));
+    }
+    link
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,5 +240,24 @@ mod tests {
     #[test]
     fn rejects_non_vless() {
         assert!(parse_vless("vmess://...").is_err());
+    }
+
+    #[test]
+    fn roundtrips_link() {
+        let link = "vless://6f9b0fce-2d6e-4b2e-9b6a-3d0a1e7f4c22@example.com:443?security=reality&sni=www.example.com&fp=chrome&pbk=testpbk&sid=abcd1234&type=tcp&flow=xtls-rprx-vision&encryption=none#My%20Server";
+        let p = parse_vless(link).unwrap();
+        let rebuilt = to_link(&p);
+        let p2 = parse_vless(&rebuilt).unwrap();
+        assert_eq!(p2.uuid, p.uuid);
+        assert_eq!(p2.host, p.host);
+        assert_eq!(p2.port, p.port);
+        assert_eq!(p2.security, p.security);
+        assert_eq!(p2.sni, p.sni);
+        assert_eq!(p2.fp, p.fp);
+        assert_eq!(p2.pbk, p.pbk);
+        assert_eq!(p2.sid, p.sid);
+        assert_eq!(p2.network, p.network);
+        assert_eq!(p2.flow, p.flow);
+        assert_eq!(p2.name, p.name);
     }
 }

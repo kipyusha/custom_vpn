@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { RulesFocus, RulesSection } from "../lib/navigation";
 import type { SiteItem } from "../lib/site";
+import { AppPickerModal } from "./AppPickerModal";
 import { Icon } from "./icons";
 import { SiteCard } from "./SiteCard";
 
@@ -23,14 +24,6 @@ export function RulesPage({
   onAddSite,
   onRestorePresets,
   state,
-  ruleInput,
-  setRuleInput,
-  ruleAction,
-  setRuleAction,
-  onAddRule,
-  onRemoveRule,
-  procInput,
-  setProcInput,
   procAction,
   setProcAction,
   onAddProcess,
@@ -52,26 +45,17 @@ export function RulesPage({
   onRestorePresets: () => void;
   state: {
     rules: {
-      domainProxy: string[];
-      domainDirect: string[];
       processProxy: string[];
       processDirect: string[];
     };
   };
-  ruleInput: string;
-  setRuleInput: (value: string) => void;
-  ruleAction: RuleAction;
-  setRuleAction: (value: RuleAction) => void;
-  onAddRule: () => void;
-  onRemoveRule: (domain: string, action: RuleAction) => void;
-  procInput: string;
-  setProcInput: (value: string) => void;
   procAction: RuleAction;
   setProcAction: (value: RuleAction) => void;
-  onAddProcess: () => void;
+  onAddProcess: (name: string) => Promise<boolean>;
   onRemoveProcess: (name: string, action: RuleAction) => void;
 }) {
   const [section, setSection] = useState<Section>("sites");
+  const [pickerOpen, setPickerOpen] = useState(false);
   const enabledSites = sites.filter((s) => s.enabled).length;
 
   useEffect(() => {
@@ -132,15 +116,6 @@ export function RulesPage({
             onClick={() => setSection("sites")}
           >
             Сайты <span>{sites.length}</span>
-          </button>
-          <button
-            className={section === "domains" ? "active" : ""}
-            onClick={() => setSection("domains")}
-          >
-            Домены{" "}
-            <span>
-              {state.rules.domainProxy.length + state.rules.domainDirect.length}
-            </span>
           </button>
           <button
             className={section === "apps" ? "active" : ""}
@@ -210,82 +185,27 @@ export function RulesPage({
         </section>
       )}
 
-      {section === "domains" && (
-        <section className="card rules-section">
-          <div className="card-head">
-            <div>
-              <h2>Правила по доменам</h2>
-              <p>
-                Точечные исключения: домен можно направить через VPN или
-                напрямую, независимо от списка сайтов.
-              </p>
-            </div>
-          </div>
-
-          <div className="inline-form">
-            <input
-              className="input"
-              placeholder="example.com"
-              value={ruleInput}
-              onChange={(e) => setRuleInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && onAddRule()}
-            />
-            <select
-              className="select"
-              value={ruleAction}
-              onChange={(e) => setRuleAction(e.target.value as RuleAction)}
-            >
-              <option value="proxy">Через VPN</option>
-              <option value="direct">Напрямую</option>
-            </select>
-            <button className="btn primary" onClick={onAddRule} disabled={busy}>
-              Добавить
-            </button>
-          </div>
-
-          <div className="rule-columns">
-            <RuleColumn
-              title="Через VPN"
-              tone="on"
-              kind="domain"
-              action="proxy"
-              items={state.rules.domainProxy}
-              onRemove={(domain) => onRemoveRule(domain, "proxy")}
-              busy={busy}
-            />
-            <RuleColumn
-              title="Напрямую"
-              tone="off"
-              kind="domain"
-              action="direct"
-              items={state.rules.domainDirect}
-              onRemove={(domain) => onRemoveRule(domain, "direct")}
-              busy={busy}
-            />
-          </div>
-        </section>
-      )}
-
       {section === "apps" && (
         <section className="card rules-section">
           <div className="card-head">
             <div>
               <h2>Правила по приложениям</h2>
               <p>
-                Имя процесса можно посмотреть в Диспетчере задач, например
-                Telegram.exe. Изменения применяются сразу.
+                Выберите приложение из списка запущенных или укажите его .exe
+                вручную. Изменения применяются сразу.
               </p>
             </div>
           </div>
 
           <div className="inline-form">
-            <input
-              className="input"
-              placeholder="Telegram.exe"
-              value={procInput}
-              onChange={(e) => setProcInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && onAddProcess()}
-            />
+            <button
+              className="btn primary"
+              onClick={() => setPickerOpen(true)}
+              disabled={busy}
+            >
+              <Icon name="plus" size={16} />
+              Выбрать приложение
+            </button>
             <select
               className="select"
               value={procAction}
@@ -294,13 +214,6 @@ export function RulesPage({
               <option value="proxy">Через VPN</option>
               <option value="direct">Напрямую</option>
             </select>
-            <button
-              className="btn primary"
-              onClick={onAddProcess}
-              disabled={busy}
-            >
-              Добавить
-            </button>
           </div>
 
           <div className="rule-columns">
@@ -325,6 +238,16 @@ export function RulesPage({
           </div>
         </section>
       )}
+
+      <AppPickerModal
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        busy={busy}
+        action={procAction}
+        existingProxy={state.rules.processProxy}
+        existingDirect={state.rules.processDirect}
+        onSelect={onAddProcess}
+      />
     </div>
   );
 }
@@ -340,7 +263,7 @@ function RuleColumn({
 }: {
   title: string;
   tone: "on" | "off";
-  kind: "domain" | "process";
+  kind: "process";
   action: RuleAction;
   items: string[];
   onRemove: (value: string) => void;

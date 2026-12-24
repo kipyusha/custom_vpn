@@ -1,6 +1,6 @@
 export type Tab = "home" | "rules" | "monitor" | "settings";
 
-export type RulesSection = "sites" | "domains" | "apps";
+export type RulesSection = "sites" | "apps";
 
 export interface RulesFocus {
   section: RulesSection;

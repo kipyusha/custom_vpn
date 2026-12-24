@@ -79,9 +79,6 @@ export default function App() {
   const [profileMode, setProfileMode] = useState<"vless" | "json">("vless");
   const [vlessLink, setVlessLink] = useState("");
   const [jsonConfig, setJsonConfig] = useState("");
-  const [ruleInput, setRuleInput] = useState("");
-  const [ruleAction, setRuleAction] = useState<"proxy" | "direct">("proxy");
-  const [procInput, setProcInput] = useState("");
   const [procAction, setProcAction] = useState<"proxy" | "direct">("proxy");
   const [siteLink, setSiteLink] = useState("");
   const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -495,58 +492,30 @@ export default function App() {
     }
   };
 
-  const addRule = () => {
-    const d = ruleInput.trim().toLowerCase();
-    if (!d) return;
-    const existing = state?.rules.domainProxy.includes(d)
-      ? "proxy"
-      : state?.rules.domainDirect.includes(d)
-        ? "direct"
-        : null;
+  const addProcessByName = async (name: string): Promise<boolean> => {
+    const n = name.trim();
+    if (!n) return false;
+    const low = n.toLowerCase();
+    const proxyMatch = state?.rules.processProxy.find(
+      (x) => x.toLowerCase() === low,
+    );
+    const directMatch = state?.rules.processDirect.find(
+      (x) => x.toLowerCase() === low,
+    );
+    const existing = proxyMatch ? "proxy" : directMatch ? "direct" : null;
     if (existing) {
-      setRuleInput("");
+      const stored = proxyMatch ?? directMatch ?? n;
       setNotice(
-        `Домен ${d} уже добавлен (${existing === "proxy" ? "через VPN" : "напрямую"}) — открыт в правилах`,
-      );
-      focusRules({
-        section: "domains",
-        target: `domain:${existing}:${d}`,
-      });
-      return;
-    }
-    run(async () => {
-      await api.addDomainRule(d, ruleAction);
-      setRuleInput("");
-      setNotice(`Домен ${d} → ${ruleAction === "proxy" ? "VPN" : "напрямую"}`);
-    });
-  };
-
-  const removeRule = (domain: string, action: "proxy" | "direct") => {
-    run(() => api.removeDomainRule(domain, action));
-  };
-
-  const addProcess = () => {
-    const n = procInput.trim();
-    if (!n) return;
-    const existing = state?.rules.processProxy.includes(n)
-      ? "proxy"
-      : state?.rules.processDirect.includes(n)
-        ? "direct"
-        : null;
-    if (existing) {
-      setProcInput("");
-      setNotice(
-        `Приложение ${n} уже добавлено (${existing === "proxy" ? "через VPN" : "напрямую"}) — открыто в правилах`,
+        `Приложение ${stored} уже добавлено (${existing === "proxy" ? "через VPN" : "напрямую"}) — открыто в правилах`,
       );
       focusRules({
         section: "apps",
-        target: `process:${existing}:${n}`,
+        target: `process:${existing}:${stored}`,
       });
-      return;
+      return true;
     }
-    run(async () => {
+    return run(async () => {
       await api.addProcessRule(n, procAction);
-      setProcInput("");
       setNotice(
         `Приложение ${n} → ${procAction === "proxy" ? "VPN" : "напрямую"}`,
       );
@@ -597,9 +566,7 @@ export default function App() {
   const activeRulesCount = useMemo(() => {
     if (!state) return 0;
     return (
-      sites.filter((s) => s.enabled).length +
-      state.rules.domainProxy.length +
-      state.rules.processProxy.length
+      sites.filter((s) => s.enabled).length + state.rules.processProxy.length
     );
   }, [state, sites]);
 
@@ -725,6 +692,32 @@ export default function App() {
       await refreshProxyEnv();
       setNotice("Переменные прокси удалены. Перезапусти OpenCode Desktop");
     });
+
+  const toggleAutostart = () => {
+    if (!state) return;
+    const next = !state.autostart;
+    run(async () => {
+      await api.setAutostart(next);
+      setNotice(next ? "Автозапуск включён" : "Автозапуск выключен");
+    });
+  };
+
+  const exportBackup = async (): Promise<string | null> => {
+    let saved: string | null = null;
+    const ok = await run(async () => {
+      saved = await api.exportConfigBackup();
+      setNotice("Резервная копия профиля сохранена");
+    });
+    return ok ? saved : null;
+  };
+
+  const importBackup = async (raw: string): Promise<boolean> => {
+    const ok = await run(async () => {
+      await api.importConfigBackup(raw);
+      setNotice("Профиль, сайты и правила восстановлены из файла");
+    });
+    return ok;
+  };
 
   if (!state) {
     return <div className="boot-screen">Загрузка…</div>;
@@ -886,17 +879,9 @@ export default function App() {
                     onRestorePresets={() =>
                       run(() => api.restorePresetSites())
                     }
-                    ruleInput={ruleInput}
-                    setRuleInput={setRuleInput}
-                    ruleAction={ruleAction}
-                    setRuleAction={setRuleAction}
-                    onAddRule={addRule}
-                    onRemoveRule={removeRule}
-                    procInput={procInput}
-                    setProcInput={setProcInput}
                     procAction={procAction}
                     setProcAction={setProcAction}
-                    onAddProcess={addProcess}
+                    onAddProcess={addProcessByName}
                     onRemoveProcess={removeProcess}
                   />
                 )}
@@ -924,9 +909,12 @@ export default function App() {
                     onRefreshProxyEnv={refreshProxyEnv}
                     onEnableProxyEnv={enableProxyEnv}
                     onDisableProxyEnv={disableProxyEnv}
-                    onCleanupOrphans={() => run(() => api.cleanupOrphans())}
                     onCheckUpdates={() => checkForUpdates(true)}
                     checkingUpdate={checkingUpdate}
+                    onEditProfile={() => setProfileModalOpen(true)}
+                    onToggleAutostart={toggleAutostart}
+                    onExportBackup={exportBackup}
+                    onImportBackup={importBackup}
                   />
                 )}
               </div>
